@@ -98,7 +98,7 @@ test("signing headers and aliased crypto imports identify raw REST migrations", 
     );
     writeFileSync(
       join(dir, "kr.ts"),
-      "import {createHmac as mac} from 'node:crypto'; const url = `https://api.kraken.com/\${endpoint}`; mac('sha512', secret)",
+      "import {createHmac as mac} from 'node:crypto'; const url = `https://api.kraken.com/${endpoint}`; mac('sha512', secret)",
     );
     const rows = audit(dir);
     assert.deepEqual(rows.map((row) => row.sdk).sort(), [
