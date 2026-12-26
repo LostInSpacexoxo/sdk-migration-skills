@@ -31,6 +31,15 @@ type Finding = {
   sdk: string;
   target: string;
 };
+const signatureHeaders: ReadonlyMap<string, Exchange> = new Map([
+  ["ok-access-sign", "okx"],
+  ["access-sign", "bitget"],
+  ["x-bapi-sign", "bybit"],
+  ["kc-api-sign", "kucoin"],
+  ["cb-access-sign", "coinbase"],
+  ["api-sign", "kraken"],
+  ["x-mbx-apikey", "binance"],
+]);
 const hints: Partial<Record<Exchange, RegExp>> = {
   gateio: /gateio|gate\.io|gateapi|api\.gate\.com/i,
   kucoin: /kucoin|kc-api-/i,
@@ -39,7 +48,7 @@ const hints: Partial<Record<Exchange, RegExp>> = {
   coinbase: /coinbase|cb-access-/i,
   bybit: /bybit|x-bapi-/i,
   okx: /okx|ok-access-/i,
-  bitget: /bitget|access-sign/i,
+  bitget: /bitget|^access-sign$/i,
 };
 export function audit(root: string) {
   const rows: Finding[] = [];
@@ -52,6 +61,8 @@ export function audit(root: string) {
     );
     const bindings = new Map<string, Exchange>();
     const strings: string[] = [];
+    const cryptoNames = new Map<string, string>();
+    const headers = new Map<Exchange, ts.Node>();
     const calls: ts.CallExpression[] = [];
     const imports: ts.Node[] = [];
     const names = new Set<Exchange>();
@@ -75,7 +86,26 @@ export function audit(root: string) {
       }
     }
     function visit(node: ts.Node) {
+      if (
+        ts.isImportDeclaration(node) &&
+        ts.isStringLiteral(node.moduleSpecifier) &&
+        /^(node:)?crypto$/.test(node.moduleSpecifier.text)
+      ) {
+        const clause = node.importClause?.namedBindings;
+        if (clause && ts.isNamedImports(clause))
+          for (const item of clause.elements)
+            if (item.propertyName)
+              cryptoNames.set(item.name.text, item.propertyName.text);
+      }
+      if (
+        ts.isTemplateHead(node) ||
+        ts.isTemplateMiddle(node) ||
+        ts.isTemplateTail(node)
+      )
+        strings.push(node.text);
       if (ts.isStringLiteralLike(node)) {
+        const venue = signatureHeaders.get(node.text.toLowerCase());
+        if (venue) headers.set(venue, node);
         strings.push(node.text);
         if (/^ccxt(?:\/pro|\.pro)?$/.test(node.text)) {
           const parent = node.parent;
@@ -147,11 +177,13 @@ export function audit(root: string) {
     for (const node of imports)
       for (const venue of names.size ? names : [undefined])
         emit(node, "import", "ccxt", venue);
+    for (const [venue, node] of headers)
+      emit(node, "signing", "auth header", venue);
     for (const node of calls) {
       const expr = node.expression;
       const name = ts.isPropertyAccessExpression(expr)
         ? expr.name.text
-        : expr.getText(source);
+        : (cryptoNames.get(expr.getText(source)) ?? expr.getText(source));
       if (
         ts.isPropertyAccessExpression(expr) &&
         /^(fetchTicker|fetchOrderBook|fetchOHLCV|createOrder|cancelOrder|watch\w+)$/.test(
@@ -168,7 +200,7 @@ export function audit(root: string) {
           );
       }
       if (
-        /^(createHmac|HmacSHA\d+|createSign|sign|signTypedData|signMessage|signAsync|ed25519Sign)$/.test(
+        /^(createHmac|HmacSHA\d+|createSign|sign|signTypedData|signMessage|signAsync|ed25519Sign|hmac|hmacSha256|hmacSha512)$/.test(
           name,
         )
       ) {

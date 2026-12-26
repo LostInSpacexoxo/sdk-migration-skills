@@ -89,3 +89,23 @@ test("scanner resolves mixed import styles, calls and signing without copying so
     rmSync(dir, { recursive: true });
   }
 });
+test("signing headers and aliased crypto imports identify raw REST migrations", () => {
+  const dir = mkdtempSync(join(tmpdir(), "raw-"));
+  try {
+    writeFileSync(
+      join(dir, "ok.ts"),
+      "const headers = {'OK-ACCESS-SIGN': compute(request)}",
+    );
+    writeFileSync(
+      join(dir, "kr.ts"),
+      "import {createHmac as mac} from 'node:crypto'; const url = `https://api.kraken.com/\${endpoint}`; mac('sha512', secret)",
+    );
+    const rows = audit(dir);
+    assert.deepEqual(rows.map((row) => row.sdk).sort(), [
+      "@siebly/kraken-api",
+      "okx-api",
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});

@@ -117,7 +117,7 @@ export const venues = {
   ),
 };
 export type Exchange = keyof typeof venues;
-export const exchanges = Object.keys(venues) as Exchange[];
+export const exchanges = Object.freeze(Object.keys(venues) as Exchange[]);
 export function resolveVenue(name: string) {
   const key = name
     .toLowerCase()

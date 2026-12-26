@@ -1,6 +1,6 @@
 import { Decimal } from "decimal.js";
 import { InputError, mapSymbol, select, type Exchange } from "./venues.js";
-import type { Order, Auth } from "./adapters.js";
+import type { Auth } from "./adapters.js";
 import { disposable, mockOrder } from "./mock.js";
 
 export const notice =
@@ -16,7 +16,7 @@ function checkTrace() {
     );
 }
 function instrument(exchange: Exchange, symbol: string) {
-  const market = exchange === "hyperliquid" ? "perp" : "spot";
+  const market: "spot" | "perp" = exchange === "hyperliquid" ? "perp" : "spot";
   const [mapping] = mapSymbol(symbol, market, exchange);
   if (!mapping) throw new InputError("Missing mapping");
   return { exchange, market, symbol: mapping.native };
@@ -87,7 +87,7 @@ const profiles: Record<Exchange, [number, number, number, number]> = {
 export interface OrderOptions {
   exchange: string;
   symbol: string;
-  side: Order["side"];
+  side: "buy" | "sell";
   price: string;
   qty: string;
   live?: boolean;
@@ -150,16 +150,25 @@ export async function verifyOrder({
           (venue === "hyperliquid" && !p.isInteger() && p.sd() > 5)
         )
           throw new InputError("Invalid tick or lot precision for " + venue);
-        const result = { ...order, notionalUsd: notional.toFixed(), tick, lot };
+        const result = {
+          ...order,
+          notionalUsd: notional.toFixed(),
+          tick: String(tick),
+          lot: String(lot),
+        };
         if (auth) {
           const id = await submit(order, auth);
           if (!id) throw new Error();
-          return { ...result, mode: "live", orderId: String(id) };
+          return { ...result, mode: "live" as const, orderId: String(id) };
         }
         const mock = mockOrder(order);
         if (!(await submit(order, disposable(venue), mock.transport)))
           throw new Error();
-        return { ...result, mode: "dry-run", attribution: mock.verify() };
+        return {
+          ...result,
+          mode: "dry-run" as const,
+          attribution: mock.verify(),
+        };
       } catch (error) {
         if (error instanceof InputError) throw error;
         throw new InputError(

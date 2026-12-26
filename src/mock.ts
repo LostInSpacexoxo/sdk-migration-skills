@@ -24,6 +24,18 @@ export function disposable(exchange: Exchange): Auth {
 function check(valid: unknown): asserts valid {
   if (!valid) throw new Error("SDK request mismatch");
 }
+const routes: Record<Exchange, string> = {
+  gateio: "/api/v4/spot/orders",
+  kucoin: "/api/v1/hf/orders",
+  coinbase: "/api/v3/brokerage/orders",
+  hyperliquid: "/exchange",
+  kraken: "/0/private/AddOrder",
+  htx: "/v1/order/orders/place",
+  binance: "/api/v3/order",
+  bybit: "/v5/order/create",
+  okx: "/api/v5/trade/order",
+  bitget: "/api/v2/spot/trade/place-order",
+};
 export function mockOrder(order: Order) {
   let count = 0,
     referral = false;
@@ -32,7 +44,7 @@ export function mockOrder(order: Order) {
   const transport: CustomFetch = async (url, { method, headers, body }) => {
     check(method === "POST");
     const h = new Headers(headers);
-    const query = new URL(url).searchParams;
+    const { searchParams: query, pathname } = new URL(url);
     const b = body?.startsWith("{")
       ? JSON.parse(body)
       : Object.fromEntries(body ? new URLSearchParams(body) : query);
@@ -48,17 +60,20 @@ export function mockOrder(order: Order) {
       check((h.get(header)?.length ?? 0) >= 32);
     }
     function accept(marker: string, response: unknown) {
+      check(pathname === routes[exchange]);
       count++;
       attribution = marker;
       return Response.json(response);
     }
     switch (exchange) {
       case "gateio":
+        check(b.type === "limit" && b.account === "spot");
         fields(b.currency_pair, b.side, b.price, b.amount);
         signed("SIGN");
         check(h.get("X-Gate-Channel-Id") === "gateapinode");
         return accept("X-Gate-Channel-Id", { id: "1" });
       case "kucoin":
+        check(b.type === "limit");
         fields(b.symbol, b.side, b.price, b.size);
         signed("KC-API-SIGN");
         signed("KC-API-PARTNER-SIGN");
@@ -111,7 +126,8 @@ export function mockOrder(order: Order) {
         );
         const [item] = b.action.orders;
         check(
-          universe[item.a]?.name === symbol &&
+          item.t.limit.tif === "Gtc" &&
+            universe[item.a]?.name === symbol &&
             item.b === (side === "buy") &&
             item.p === price &&
             item.s === qty,
@@ -125,24 +141,29 @@ export function mockOrder(order: Order) {
         });
       }
       case "kraken":
+        check(b.ordertype === "limit");
         fields(b.pair, b.type, b.price, b.volume);
         signed("API-Sign");
         check(b.broker === "AA56 N84G TOOP ELJQ");
         return accept("broker", { error: [], result: { txid: ["1"] } });
       case "htx":
+        check(b.type === side + "-limit");
         fields(b.symbol, b.type.split("-")[0], b.price, b.amount);
         check(query.get("Signature") && b.channel_code === "AA8568bd0c");
         return accept("channel_code", { status: "ok", data: "1" });
       case "binance":
+        check(b.type === "LIMIT" && b.timeInForce === "GTC");
         fields(b.symbol, b.side, b.price, b.quantity);
         check(b.signature && b.newClientOrderId.startsWith("x-C5MUFJUJ"));
         return accept("newClientOrderId", { orderId: 1 });
       case "bybit":
+        check(b.orderType === "Limit" && b.category === "spot");
         fields(b.symbol, b.side, b.price, b.qty);
         signed("X-BAPI-SIGN");
         check(h.get("x-referer") === "bybitapinode");
         return accept("x-referer", { retCode: 0, result: { orderId: "1" } });
       case "okx":
+        check(b.ordType === "limit" && b.tdMode === "cash");
         fields(b.instId, b.side, b.px, b.sz);
         signed("OK-ACCESS-SIGN");
         check(b.tag === "159881cb7207BCDE");
@@ -152,6 +173,7 @@ export function mockOrder(order: Order) {
           data: [{ ordId: "1", sCode: "0" }],
         });
       case "bitget":
+        check(b.orderType === "limit" && b.force === "gtc");
         fields(b.symbol, b.side, b.price, b.size);
         signed("ACCESS-SIGN");
         check(h.get("X-CHANNEL-API-CODE") === "hbnni");
