@@ -85,7 +85,6 @@ export const venues = {
     "getKlines",
     "submitNewOrder",
     "cancelOrder",
-    "WebsocketClient.subscribeSpotSymbol24hrTicker",
   ),
   bybit: venue(
     "bybit-api",

@@ -6,3 +6,4 @@ export {
   notice,
   type OrderOptions,
 } from "./verify.js";
+export { listSkills, readSkill, installSkills } from "./skills.js";

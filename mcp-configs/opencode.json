@@ -1,0 +1,9 @@
+{
+  "mcp": {
+    "sdk-migration-skills": {
+      "type": "local",
+      "command": ["npx", "-y", "sdk-migration-skills@0.1.0", "mcp"],
+      "enabled": true
+    }
+  }
+}

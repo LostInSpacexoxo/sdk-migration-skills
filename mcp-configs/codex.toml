@@ -1,0 +1,3 @@
+[mcp_servers.sdk-migration-skills]
+command = "npx"
+args = ["-y", "sdk-migration-skills@0.1.0", "mcp"]
